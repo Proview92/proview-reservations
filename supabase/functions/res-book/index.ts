@@ -23,6 +23,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import { guestMsg } from "../_shared/notify.ts";
 import { domOf, FREE_MAIL, ownOk } from "../_shared/maildom.ts";
+import { mailHtml, mailText } from "../_shared/mailtpl.js";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -160,6 +161,15 @@ const esc = (s: unknown) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) =>
 const t12 = (t: string) => { const h = +t.slice(0, 2); return ((h + 11) % 12 + 1) + ":" + t.slice(3) + (h < 12 ? "am" : "pm"); };
 const dayLong = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 const refOf = (p: Any) => String(p.id).slice(0, 6).toUpperCase();
+// What the venue set up for its guest emails (Settings, Emails to guests): logo, note, cancellation policy, contact details, footer.
+// Only known, cleaned values are used. The logo is the one from the Widget page, and only from this project's own picture storage.
+function mailCfg(S: Any) {
+  const v = (S && S.venue) || {}, m = v.mail || {}, L = (v.ob && v.ob.look) || {}, web = clean(m.web, 200);
+  const long = (x: unknown, n: number) => String(x == null ? "" : x).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, " ").replace(/\r/g, "").trim().slice(0, n);
+  const pic = (x: unknown) => (typeof x === "string" && x.length < 300 && x.startsWith((Deno.env.get("SUPABASE_URL") || "") + "/storage/v1/object/public/pr-media/") && /^[\w\-./:]+$/.test(x) ? x : "");
+  return { logo: m.logo === false ? "" : pic(L.logo), note: long(m.note, 900), policy: long(m.policy, 600), footer: long(m.footer, 400), phone: clean(m.phone, 40), addr: clean(L.addr, 160),
+    web: /^https:\/\/[^\s"'<>]{4,190}$/i.test(web) ? web : "", map: m.map !== false, cal: m.cal !== false };
+}
 // ---------- who a venue's emails come from, and where replies go ----------
 // Every email to a guest carries the venue's own name, and replies go to the venue's own address (Settings, Emails to guests).
 //  - If the venue's email domain is connected to THIS location and verified (Settings, Emails to guests, "Send from your
@@ -198,14 +208,12 @@ async function mail(to: string, subject: string, html: string, text: string, who
   } catch (e) { console.error("mail error", e); return false; }
 }
 // kind: "new" | "request" | "changed" | "cancelled"
-function bookingMail(kind: string, venue: string, site: string, p: Any, extra: string, area = "") {
+function bookingMail(kind: string, venue: string, site: string, p: Any, extra: string, area = "", cfg: Any = {}) {
   const ref = refOf(p), link = (Deno.env.get("RES_APP_URL") || "https://reservations.proviewcrm.co.uk") + "/book/?v=" + encodeURIComponent(site) + "&ref=" + ref;
   const head = kind === "cancelled" ? "Your booking is cancelled" : kind === "changed" ? "Your booking has been changed" : kind === "request" ? "We have your booking request" : "Your booking is confirmed";
-  const when = dayLong(p.date) + " at " + t12(p.time), who = p.size + (p.size === 1 ? " guest" : " guests");
-  const lines = [head + " at " + venue + ".", "", when, who, ...(area ? ["Area: " + area] : []), "Reference: " + ref, "", ...(extra ? [extra, ""] : []),
-    ...(kind === "cancelled" ? ["We hope to see you another time."] : ["Need to change or cancel? Open " + link + " and use your reference " + ref + " with this email address."])];
-  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#1b1b1b;max-width:520px"><h2 style="margin:0 0 12px">${esc(head)}</h2><p style="margin:0 0 4px"><b>${esc(venue)}</b></p><p style="margin:0">${esc(when)}<br>${esc(who)}${area ? "<br>" + esc(area) : ""}</p><p style="margin:14px 0;padding:10px 14px;background:#f3eee6;border-radius:8px">Your reference: <b style="font-size:20px;letter-spacing:.1em">${ref}</b></p>${extra ? `<p style="margin:0 0 14px">${esc(extra)}</p>` : ""}${kind === "cancelled" ? "<p>We hope to see you another time.</p>" : `<p style="margin:0">Need to change or cancel? <a href="${esc(link)}">Manage your booking</a>. You will be asked for your reference and this email address.</p>`}</div>`;
-  return { subject: head + " · " + venue, html, text: lines.join("\n") };
+  const d = { venue, head, kind, guest: clean(p.name, 60), rows: [dayLong(p.date) + " at " + t12(p.time), p.size + (p.size === 1 ? " guest" : " guests")], area, ref, extra: kind === "cancelled" ? "We hope to see you another time." : extra, link: kind === "cancelled" ? "" : link,
+    cal: { title: "Booking at " + venue, date: p.date, time: p.time, mins: +p.dur >= 30 && +p.dur <= 480 ? Math.round(+p.dur) : 90 } };
+  return { subject: head + " \u00b7 " + venue, html: mailHtml(cfg, d), text: mailText(cfg, d) };
 }
 // ---------- events (set up on the Widget page): what guests see, and the confirmation ----------
 const picUrl = (x: unknown) => (typeof x === "string" && x.length < 300 && x.startsWith((Deno.env.get("SUPABASE_URL") || "") + "/storage/v1/object/public/pr-media/") && /^[\w\-./:]+$/.test(x) ? x : "");
@@ -215,19 +223,18 @@ function evPublic(S: Any, today: string) {
   return (Array.isArray(S.events) ? S.events : []).filter((e: Any) => evGood(e, today)).sort((a: Any, b: Any) => (a.date + (a.start || "")).localeCompare(b.date + (b.start || ""))).slice(0, 30)
     .map((e: Any) => ({ id: String(e.id), title: clean(e.title, 80), date: e.date, start: /^\d{2}:\d{2}$/.test(e.start || "") ? e.start : "", end: /^\d{2}:\d{2}$/.test(e.end || "") ? e.end : "", desc: String(e.desc == null ? "" : e.desc).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, " ").trim().slice(0, 600), price: clean(e.price, 120), img: picUrl(e.img), left: +e.places > 0 ? Math.max(0, Math.round(+e.places) - evTaken(S, e.id)) : null }));
 }
-function eventMail(venue: string, e: Any, b: Any) {
+function eventMail(venue: string, e: Any, b: Any, cfg: Any = {}) {
   const head = "Your places are booked", when = dayLong(e.date) + (e.start ? " at " + t12(e.start) + (e.end ? " to " + t12(e.end) : "") : ""), who = b.n + (b.n === 1 ? " place" : " places"), ref = refOf(b);
-  const text = [head + " at " + venue + ".", "", e.title, when, who, ...(e.price ? [e.price] : []), "Reference: " + ref, "", "Need to change or cancel? Please contact " + venue + " directly and quote your reference."].join("\n");
-  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#1b1b1b;max-width:520px"><h2 style="margin:0 0 12px">${esc(head)}</h2><p style="margin:0 0 4px"><b>${esc(venue)}</b></p><p style="margin:0"><b>${esc(e.title)}</b><br>${esc(when)}<br>${esc(who)}${e.price ? "<br>" + esc(e.price) : ""}</p><p style="margin:14px 0;padding:10px 14px;background:#f3eee6;border-radius:8px">Your reference: <b style="font-size:20px;letter-spacing:.1em">${ref}</b></p><p style="margin:0">Need to change or cancel? Please contact ${esc(venue)} directly and quote your reference.</p></div>`;
-  return { subject: head + " \u00b7 " + e.title + " \u00b7 " + venue, html, text };
+  const d = { venue, head, kind: "event", rows: [e.title, when, who, ...(e.price ? [e.price] : [])], ref, extra: "Need to change or cancel? Please contact " + venue + " directly and quote your reference.",
+    cal: e.start ? { title: e.title + " at " + venue, date: e.date, time: e.start, mins: e.end ? Math.max(30, (+e.end.slice(0, 2) * 60 + +e.end.slice(3)) - (+e.start.slice(0, 2) * 60 + +e.start.slice(3))) : 120 } : null };
+  return { subject: head + " \u00b7 " + e.title + " \u00b7 " + venue, html: mailHtml(cfg, d), text: mailText(cfg, d) };
 }
 // "A table has come free": sent to a guest who pressed Alert me.
-function alertMail(venue: string, site: string, al: Any, first: string) {
+function alertMail(venue: string, site: string, al: Any, first: string, cfg: Any = {}) {
   const link = (Deno.env.get("RES_APP_URL") || "https://reservations.proviewcrm.co.uk") + "/book/?v=" + encodeURIComponent(site) + "&date=" + al.date + "&size=" + al.size;
   const head = "A table has come free", when = dayLong(al.date), who = al.size + (al.size === 1 ? " guest" : " guests");
-  const text = [head + " at " + venue + ".", "", when + ", " + who + (al.room ? ", " + al.room : ""), "Earliest time free: " + t12(first), "", "Book it here before it goes: " + link, "", "Tables are first come, first served, so it may be taken by the time you look."].join("\n");
-  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#1b1b1b;max-width:520px"><h2 style="margin:0 0 12px">${esc(head)}</h2><p style="margin:0 0 4px"><b>${esc(venue)}</b></p><p style="margin:0">${esc(when)}<br>${esc(who)}${al.room ? "<br>" + esc(al.room) : ""}<br>Earliest time free: <b>${esc(t12(first))}</b></p><p style="margin:16px 0"><a href="${esc(link)}" style="display:inline-block;padding:12px 22px;border-radius:8px;background:#1b1b1b;color:#fff;text-decoration:none;font-weight:bold">Book this table</a></p><p style="margin:0;color:#555;font-size:14px">Tables are first come, first served, so it may be taken by the time you look.</p></div>`;
-  return { subject: head + " \u00b7 " + venue, html, text };
+  const d = { venue, head, kind: "alert", rows: [when + ", " + who + (al.room ? ", " + al.room : ""), "Earliest time free: " + t12(first)], extra: "Tables are first come, first served, so it may be taken by the time you look.", button: { href: link, text: "Book this table" } };
+  return { subject: head + " \u00b7 " + venue, html: mailHtml(cfg, d), text: mailText(cfg, d) };
 }
 const isDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(new Date(d + "T12:00:00Z").getTime());
 
@@ -274,7 +281,7 @@ Deno.serve(async (req) => {
         S.alerts = list.filter((x) => x && !del.includes(x.id));
         const c = await db.rpc("pr_state_commit", { p_site: site, p_rev: rw.rev, p_data: S, p_ops: [{ k: "alerts", up, del }] });
         if (c.error) throw c.error;
-        if (c.data != null) { for (const mm of mails) { const e = alertMail(name, site, mm.al, mm.first); await mail(mm.al.email, e.subject, e.html, e.text, await who()); } return; }
+        if (c.data != null) { for (const mm of mails) { const e = alertMail(name, site, mm.al, mm.first, mailCfg(S)); await mail(mm.al.email, e.subject, e.html, e.text, await who()); } return; }
       }
     };
     // the app calls this every few minutes while a guest is waiting, so a table freed by staff is noticed too
@@ -337,7 +344,7 @@ Deno.serve(async (req) => {
         if (c.error) throw c.error;
         if (c.data != null) {
           await db.rpc("pr_pin_failed", { p_key: key });
-          const em = eventMail(name, { ...ev, title: clean(ev.title, 80), price: clean(ev.price, 120) }, eb);
+          const em = eventMail(name, { ...ev, title: clean(ev.title, 80), price: clean(ev.price, 120) }, eb, mailCfg(S));
           const sent = await mail(email, em.subject, em.html, em.text, await who());
           return send({ ok: true, ref: refOf(eb), title: clean(ev.title, 80), date: ev.date, start: ev.start || "", n, emailed: !!sent });
         }
@@ -411,7 +418,7 @@ Deno.serve(async (req) => {
           await db.rpc("pr_pin_failed", { p_key: key });
           // connection addresses are only needed for ten minutes: clear yesterday's
           try { await db.from("pr_pin_fails").delete().lt("t", new Date(Date.now() - 864e5).toISOString()); } catch (_e) { /* not important */ }
-          const em = bookingMail(ask ? "request" : "new", name, site, p, o.msg || "", room);
+          const em = bookingMail(ask ? "request" : "new", name, site, p, o.msg || "", room, mailCfg(S));
           // the email, and a text or WhatsApp message if the venue has switched those on (Settings)
           const [sent, texted] = await Promise.all([mail(email, em.subject, em.html, em.text, await who()), guestMsg(ask ? "request" : "new", S, site, p).catch((x) => { console.error("msg", x); return false; })]);
           return send({ ok: true, ref: p.id.slice(0, 6).toUpperCase(), confirm: o.confirm, name, date, time, size, room, emailed: !!sent, texted: !!texted });
@@ -469,7 +476,7 @@ Deno.serve(async (req) => {
         const c = await db.rpc("pr_state_commit", { p_site: site, p_rev: row!.rev, p_data: S, p_ops: [{ k: "parties", up: [p] }] });
         if (c.error) throw c.error;
         if (c.data != null) {
-          const e = bookingMail(act === "cancel" ? "cancelled" : "changed", name, site, p, act === "cancel" ? "" : o.msg || "", act === "cancel" ? "" : mk(p).room);
+          const e = bookingMail(act === "cancel" ? "cancelled" : "changed", name, site, p, act === "cancel" ? "" : o.msg || "", act === "cancel" ? "" : mk(p).room, mailCfg(S));
           const [sent, texted] = await Promise.all([mail(em, e.subject, e.html, e.text, await who()), guestMsg(act === "cancel" ? "cancelled" : "changed", S, site, p).catch((x) => { console.error("msg", x); return false; })]);
           try { await runAlerts(); } catch (x) { console.error("alerts", x); }
           return send({ ...mk(p), emailed: !!sent, texted: !!texted });

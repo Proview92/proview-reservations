@@ -32,6 +32,7 @@ s=s.replace('localStorage.setItem(KEY,','localStorage.setItem(SKEY(),').replace(
 # 3. start-up waits for the sign-in when cloud.json is present
 once('applyTh();applyNav();load();snapInit();autoRun();render();setBtn();','applyTh();applyNav();const BOOT=()=>{load();snapInit();autoRun();render();setBtn()};')
 i=s.rindex('</script>')
-s=s[:i]+open(os.path.join(here,'cloud.js')).read()+'\n'+open(os.path.join(here,'header.js')).read()+'\ncloudStart();\n'+s[i:]
+mt=[l for l in open(os.path.join(here,'supabase/functions/_shared/mailtpl.js')).read().split('\n') if not l.startswith('export ')]
+s=s[:i]+'\n'.join(mt)+'\n'+open(os.path.join(here,'cloud.js')).read()+'\n'+open(os.path.join(here,'header.js')).read()+'\ncloudStart();\n'+s[i:]
 open(os.path.join(here,'index.html'),'w').write(s)
 print(len(s),'bytes; state key uses:',n1,n2)

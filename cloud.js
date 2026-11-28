@@ -217,7 +217,26 @@ function clSettings(){if(!CL.site||U.view!=="settings")return;const main=$("#mai
    venue.mail.addr is the venue's own email address. Every automatic email to a guest (confirmation, change, cancellation,
    event booking, table alert) goes out under the venue's name with replies to this address; it is sent FROM this address
    when the venue's domain is verified in Proview's email service, otherwise from the shared Proview address. */
-const clMail=()=>Object.assign({addr:""},S.venue.mail||{});
+const clMail=()=>Object.assign({addr:"",note:"",policy:"",footer:"",phone:"",web:"",logo:true,map:true,cal:true},S.venue.mail||{});
+// what the venue set up, in the shape the email layout (supabase/functions/_shared/mailtpl.js) wants
+const clMailCfg=()=>{const M=clMail(),L=clLook();return{logo:M.logo===false?"":L.logo||"",note:M.note,policy:M.policy,footer:M.footer,phone:M.phone,web:M.web,addr:L.addr||"",map:M.map!==false,cal:M.cal!==false}};
+const clMailSample=()=>{const d=new Date(Date.now()+3*864e5),ds=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");return{venue:S.venue.name||"Your venue",head:"Your booking is confirmed",kind:"new",guest:"Sam Example",rows:[d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"})+" at 6:30pm","4 guests"],area:"",ref:"AB12CD",link:"https://example.com/",cal:{title:"Booking at "+(S.venue.name||"your venue"),date:ds,time:"18:30",mins:90}}};
+function clMailLook(dis){const M=clMail(),L=clLook(),fld=(k,t,ph,ml,sub,ty)=>`<label class="of" style="display:block;margin-top:10px"><span class="ot">${t}</span><input type="${ty||"text"}" data-clm="${k}" maxlength="${ml}" placeholder="${ph}" value="${esc(M[k])}" ${dis}>${sub?`<small class="mut" style="display:block">${sub}</small>`:""}</label>`,
+ area=(k,t,ph,ml,rows)=>`<label class="of" style="display:block;margin-top:10px"><span class="ot">${t}</span><textarea rows="${rows}" data-clm="${k}" maxlength="${ml}" placeholder="${ph}" ${dis}>${esc(M[k])}</textarea></label>`,
+ chk=(k,t,sub)=>`<label class="chk" style="display:flex;gap:10px;align-items:flex-start;margin:10px 0 0"><input type="checkbox" data-clm="${k}" style="width:auto;margin-top:3px" ${M[k]!==false?"checked":""} ${dis}><span><b>${t}</b><small class="mut" style="display:block">${sub}</small></span></label>`;
+ return`<div style="margin-top:16px;border-top:1px solid var(--line);padding-top:12px"><h3 style="margin:0 0 4px">What guests see in the email</h3><p class="mut small" style="margin:0 0 6px">Every email to a guest uses this design. Fill in what you want to show. Anything left empty is simply not shown.</p>
+ <span class="ot">Logo</span><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:4px"><div style="width:150px;height:76px;border:1px dashed var(--line);border-radius:8px;display:grid;place-items:center;overflow:hidden;background:#fff">${L.logo?`<img src="${esc(L.logo)}" alt="Your logo" style="max-width:100%;max-height:100%">`:`<span class="mut small">No logo yet</span>`}</div><button class="btn" data-act="clPicUp" data-k="logo" ${dis}>${L.logo?"Change logo":"Upload logo"}</button>${L.logo?`<button class="btn" data-act="clPicRm" data-k="logo" ${dis}>Remove</button>`:""}</div>
+ <small class="mut" style="display:block;margin-top:4px">This is the same logo as on your booking page. A PNG with a see-through background looks best.</small>
+ ${L.logo?chk("logo","Show the logo at the top of emails","Your venue name is shown under it."):""}
+ ${area("note","A note from us","For example: Thank you for booking. Dress code is smart casual. We hold your table for 15 minutes.",900,4)}
+ ${area("policy","Cancellation policy","For example: Please cancel at least 24 hours before. A late cancellation or no-show may be charged.",600,3)}
+ ${fld("phone","Phone number","for example 020 7000 0000",40,"","tel")}
+ ${fld("web","Website","https://www.yourvenue.co.uk",200,"Must start with https://","url")}
+ <label class="of" style="display:block;margin-top:10px"><span class="ot">Address</span><input type="text" data-clm="laddr" maxlength="160" placeholder="street, town and postcode" value="${esc(L.addr)}" ${dis}><small class="mut" style="display:block">The same address as on your booking page.</small></label>
+ ${chk("map","Map link","Guests can open your address in Google Maps. Needs an address.")}
+ ${chk("cal","Add to calendar links","Google and Outlook links for the booking.")}
+ ${area("footer","Footer","For example: Brags and Brams, 44-45 Newington Green, London N16 9QH. Follow us @bragsandbrams",400,2)}
+ <details open style="margin-top:14px"><summary style="cursor:pointer;font-weight:700">Preview of a booking confirmation</summary><iframe title="Email preview" sandbox="" style="width:100%;height:640px;border:1px solid var(--line);border-radius:10px;background:#fff;margin-top:8px" srcdoc="${esc(mailHtml(clMailCfg(),clMailSample()))}"></iframe><small class="mut" style="display:block">A made-up booking, to show the design. Your changes appear here when you leave a box.</small></details></div>`}
 /* Send from your own address: the venue connects its own domain (server: _shared/maildom.ts, POST api/maildom).
    CL.mailD = { to:<address it was asked for>, state, domain, records, ready, message }. A domain belongs to one location. */
 const CL_FREE=/@(gmail|googlemail|hotmail|outlook|live|msn|yahoo|ymail|rocketmail|icloud|me|mac|aol|proton|protonmail|pm|gmx|mail|zoho|btinternet|btopenworld|sky|talktalk|virginmedia|ntlworld|blueyonder|tiscali|o2|orange)\.[a-z.]+$/i;
@@ -248,6 +267,7 @@ function clMailCard(host,dis,at){if(document.getElementById("cl-mail"))return;co
  <label class="of" style="display:block"><span class="ot">Your email address</span><input type="email" data-clm="addr" maxlength="120" placeholder="for example bookings@yourvenue.co.uk" value="${esc(M.addr)}" ${dis}></label>${st}
  ${M.addr?`<div class="bar" style="margin:10px 0 0"><button class="btn" data-act="clMailTest" ${dis} ${CL.mailBusy?"disabled":""}>${CL.mailBusy?"Sending\u2026":"Send a test email"}</button></div>`:""}
  ${clDomHtml(M.addr,dis)}
+ ${clMailLook(dis)}
  <p class="mut small" style="margin:10px 0 0">Emails you write yourself from a booking or the marketing list open in your own email app and already come from you.</p>`;
  if(at&&at.parentNode)at.parentNode.insertBefore(d,at);else{const cols=host.querySelectorAll(":scope>.scol");(cols.length?[...cols].sort((x,y)=>x.offsetHeight-y.offsetHeight)[0]:host).appendChild(d)}
  {const h=d.firstElementChild;d.classList.add("sc");h.classList.add("sh");h.dataset.act="setc";h.dataset.t=TT;h.setAttribute("role","button");h.setAttribute("tabindex","0");const cl=!SETO[TT];d.classList.toggle("cl",cl);h.setAttribute("aria-expanded",cl?"false":"true")}}
@@ -278,10 +298,16 @@ document.addEventListener("change",e=>{const t=e.target;if(!t||!t.dataset||!t.da
  if(!M.wa&&!M.sms){M.rem=false;M.staff=false}
  S.venue.msg=M;CL.msgT=null;save();clMsgRedraw();toast(k==="name"?(M.name?"Texts will show "+M.name.replace(/\s+/g,"")+" as the sender":"Texts will come from the Proview number"):"Saved")});
 // redraw in the same place (after saving or testing)
-const clMailRedraw=()=>{const c=document.getElementById("cl-mail");if(!c)return;const h=c.closest(".setcols")||c.parentNode,mark=document.createComment("m");c.parentNode.insertBefore(mark,c);c.remove();clMailCard(h,can("settings")?"":"disabled",mark);mark.remove()};
+const clMailRedraw=()=>{const c=document.getElementById("cl-mail");if(!c)return;const h=c.closest(".setcols")||c.parentNode,mark=document.createComment("m");c.parentNode.insertBefore(mark,c);try{if(document.activeElement&&c.contains(document.activeElement))document.activeElement.blur()}catch(e){}if(c.parentNode)c.parentNode.removeChild(c);clMailCard(h,can("settings")?"":"disabled",mark);if(mark.parentNode)mark.parentNode.removeChild(mark)};
 document.addEventListener("change",e=>{const t=e.target;if(!t||!t.dataset||!t.dataset.clm)return;if(!can("settings")){toast("Staff cannot change this. Ask a manager to sign in.");render();return}
- const v=String(t.value||"").trim().toLowerCase();if(v&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)){toast("That email address does not look right");t.value=clMail().addr;return}
- if(v)S.venue.mail={addr:v};else delete S.venue.mail;CL.mailT=null;CL.mailD=null;save();clMailRedraw();toast(v?"Saved. Replies from guests will come to "+v:"Email address removed")});
+ const k=t.dataset.clm,M=Object.assign({},S.venue.mail||{});let msg="Saved";
+ if(k==="laddr"){clLookSet("addr",String(t.value||"").replace(/\s+/g," ").trim().slice(0,160));toast("Saved");return}
+ if(k==="addr"){const v=String(t.value||"").trim().toLowerCase();if(v&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)){toast("That email address does not look right");t.value=clMail().addr;return}
+  if(v){M.addr=v;msg="Saved. Replies from guests will come to "+v}else{delete M.addr;msg="Email address removed"}CL.mailT=null;CL.mailD=null}
+ else if(k==="logo"||k==="map"||k==="cal"){M[k]=!!t.checked;if(M[k])delete M[k]}
+ else{let v=String(t.value||"").replace(/\r/g,"").trim();const ml=+t.getAttribute("maxlength")||900;v=v.slice(0,ml);if(k==="web"&&v&&!/^https:\/\/\S+\.\S+/i.test(v)){toast("The website must start with https://");t.value=clMail().web;return}
+  if(k==="phone"||k==="web")v=v.replace(/\s+/g," ");if(v)M[k]=v;else delete M[k]}
+ if(Object.keys(M).length)S.venue.mail=M;else delete S.venue.mail;save();clMailRedraw();toast(msg)});
 document.addEventListener("change",e=>{const t=e.target;if(t&&U.evDraft&&U.evDraft.isNew&&(t.id==="ev-rep"||t.id==="ev-date")){clEvRead();clEvForm();return}if(!t||!t.dataset||!t.dataset.clp)return;if(!can("settings")){toast("Staff cannot change this. Ask a manager to sign in.");render();return}const k=t.dataset.clp;
  if(k==="keep"){const v=+t.value||0,n=clKeepList(v).length;const set=()=>{S.venue.keep=v;if(!v)delete S.venue.keep;save();if(v)clKeepRun();render();toast(v?"Guest details are kept for "+v+" months":"Guest details are kept until you delete them")};
   if(v&&n){ask("Remove the details of "+n+" guest"+(n===1?"":"s")+" whose last booking was more than "+v+" months ago? Names, phone numbers, emails and notes are removed for good. Their bookings stay in your reports.","Remove details",set);t.value=String(+S.venue.keep||0)}else set();return}
@@ -353,7 +379,7 @@ async function clPicSend(body){const h=await rsHdr();delete h["x-token"];const r
 function clPicUp(k){if(!can("settings")){toast("Manager only");return}const c=CL_PIC[k];if(!c)return;const i=document.createElement("input");i.type="file";i.accept="image/png,image/jpeg,image/webp";i.onchange=async()=>{const f=i.files&&i.files[0];if(!f)return;toast("Uploading\u2026");try{const d=await clPicShrink(f,c);if(d.length>1.2e6){toast("Picture too large");return}const r=await clPicSend({kind:c.n,data:d});if(!r.url)throw new Error("");clLookSet(k,r.url);toast("Picture saved")}catch(e){toast(e&&e.message&&e.message!=="bad"?e.message:"Use a PNG or JPG")}};i.click()}
 async function clPicRm(k){if(!can("settings")){toast("Manager only");return}const c=CL_PIC[k];if(!c)return;clLookSet(k,"");toast("Picture removed");try{await clPicSend({kind:c.n,remove:true})}catch(e){}}
 function clLookSet(k,v,keep){if(!can("settings")){toast("Manager only");return}const o=OB();o.look=Object.assign({},CL_LOOK,o.look||{});o.look[k]=v;if(k==="layout"&&v==="wide")o.look.size="l";if(k==="size"&&v!=="l"&&o.look.layout==="wide")o.look.layout="";
- const pv=document.getElementById("cl-bk-pv");if(pv)pv.innerHTML=clLookPrev();if(keep)return;save();clBookRe()}
+ const pv=document.getElementById("cl-bk-pv");if(pv)pv.innerHTML=clLookPrev();if(keep)return;save();clBookRe();if((k==="logo"||k==="addr")&&typeof clMailRedraw==="function")clMailRedraw()}
 document.addEventListener("input",e=>{const t=e.target;if(t&&t.dataset&&t.dataset.bkl&&t.type==="color")clLookSet(t.dataset.bkl,t.value,true)});
 document.addEventListener("change",e=>{const t=e.target;if(t&&t.dataset&&t.dataset.bkl)clLookSet(t.dataset.bkl,t.value)});
 function clBookCard(){if(!CL.site||U.view!=="online")return;const main=$("#main");if(!main||document.getElementById("cl-book"))return;const host=main.querySelector(".sgc")||main;
