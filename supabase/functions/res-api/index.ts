@@ -19,6 +19,7 @@
 //   GET  api/state     → { rev, state, full }
 //   POST api/ops       { base, ops } → { rev, missed, dropped }
 //   GET  api/changes?since=N → { rev, ops } | { rev, snapshot }
+//   POST api/maildom   { addr, act: info|connect|check|remove } → { state, domain, records, ready }   (manager or admin)
 //
 // A patch (op) is one of:
 //   { k, set: value }                 replace a top-level field
@@ -27,6 +28,7 @@
 //   { k, mp: {sub: value}, md: [sub] } fields inside an object (table status, guest notes, venue…)
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import { e164, guestMsg, msgCfg, msgReady, remindersDue, sendSms, sendWa, staffChanges, ukNow } from "../_shared/notify.ts";
+import { domDo, domOf, ownOk } from "../_shared/maildom.ts";
 
 // Reminders are looked for when a signed-in device asks for changes, at most once every five minutes per location.
 const remLast = new Map<string, number>();
@@ -227,9 +229,21 @@ Deno.serve(async (req) => {
         text: "This is a test from Proview Reservations.\n\nEmails to your guests (confirmations, changes, cancellations) are sent as " + vn + ", " + how + "\nWhen a guest replies, the reply comes to " + addr + ".",
       }) });
       let via = "";
-      if (!free) { const r = await post(`${vn} <${addr}>`, "from your own address " + addr + "."); if (r.ok) via = "own"; else if (r.status === 429 || r.status >= 500) return send({ ok: false, via: "", message: "The email service is busy. Please try again in a minute." }); }
+      if (!free && await ownOk(db, site, domOf(addr))) { const r = await post(`${vn} <${addr}>`, "from your own address " + addr + "."); if (r.ok) via = "own"; else if (r.status === 429 || r.status >= 500) return send({ ok: false, via: "", message: "The email service is busy. Please try again in a minute." }); }
       if (!via) { const r = await post(`${vn} <${sharedAddr}>`, "from " + sharedAddr + "."); if (r.ok) via = "shared"; else { console.error("mailtest", r.status, await r.text()); return send({ ok: false, via: "", message: "The test email could not be sent." }); } }
       return send({ ok: true, via, to: addr, shared: sharedAddr, free });
+    }
+    // Settings, Emails to guests, "Send from your own address": connect the venue's domain, show its DNS records, check them.
+    if (path === "api/maildom" && req.method === "POST") {
+      if (!boss && gate.role !== "Manager") return send({ error: "forbidden" }, 403);
+      const b = await req.json().catch(() => ({})), addr = String(b.addr || "").trim().toLowerCase().slice(0, 120), act = String(b.act || "info");
+      if (!["info", "connect", "check", "remove"].includes(act)) return send({ error: "bad" }, 400);
+      if (act !== "info") {
+        const lk = "maildom:" + site, bl = await db.rpc("pr_pin_blocked", { p_key: lk, p_max: 12 });
+        if (bl.data === true) return send({ error: "busy", message: "Too many tries. Please wait ten minutes." }, 429);
+        await db.rpc("pr_pin_failed", { p_key: lk });
+      }
+      return send(await domDo(db, site, addr, act));
     }
 
     // Settings, Texts and WhatsApp to guests: what the server can send, and a test message.

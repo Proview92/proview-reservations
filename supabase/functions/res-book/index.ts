@@ -22,6 +22,7 @@
 // Deploy with verify_jwt = false (guests have no login).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import { guestMsg } from "../_shared/notify.ts";
+import { domOf, FREE_MAIL, ownOk } from "../_shared/maildom.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -161,15 +162,15 @@ const dayLong = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en
 const refOf = (p: Any) => String(p.id).slice(0, 6).toUpperCase();
 // ---------- who a venue's emails come from, and where replies go ----------
 // Every email to a guest carries the venue's own name, and replies go to the venue's own address (Settings, Emails to guests).
-//  - If the venue's email domain has been added and verified in the Resend account, the email is sent FROM the venue's own
-//    address (for example bookings@bellapizza.co.uk).
+//  - If the venue's email domain is connected to THIS location and verified (Settings, Emails to guests, "Send from your
+//    own address"; table pr_mail_domain, see _shared/maildom.ts), the email is sent FROM the venue's own address
+//    (for example bookings@bellapizza.co.uk). A domain belongs to one location; no other location can send from it.
 //  - Otherwise (domain not verified, or a Gmail / Outlook style address, which nobody but Google or Microsoft may send from)
 //    it is sent from the shared address in RES_MAIL_FROM with the venue's name, and Reply-To is the venue's address.
 // Secrets: RESEND_API_KEY and RES_MAIL_FROM (for example "Proview Reservations <bookings@proviewcrm.co.uk>").
 // Without them nothing is sent and bookings work as before.
-type Who = { name: string; addr: string };
+type Who = { name: string; addr: string; own?: boolean };
 const MAIL_OK = /^[^@\s"'<>,;]+@[^@\s"'<>,;]+\.[^@\s"'<>,;]+$/;
-const FREE_MAIL = /@(gmail|googlemail|hotmail|outlook|live|msn|yahoo|ymail|rocketmail|icloud|me|mac|aol|proton|protonmail|pm|gmx|mail|zoho|btinternet|btopenworld|sky|talktalk|virginmedia|ntlworld|blueyonder|tiscali|o2|orange)\.[a-z.]+$/i;
 const notOurs = new Map<string, number>(); // domains Resend refused to send from, remembered for an hour
 function mailWho(S: Any, fallbackName: string): Who {
   const v = (S && S.venue) || {}, a = clean((v.mail && v.mail.addr) || (v.ob && v.ob.priv && v.ob.priv.email) || "", 120).toLowerCase();
@@ -186,7 +187,7 @@ async function mail(to: string, subject: string, html: string, text: string, who
     return r;
   };
   try {
-    if (own && !FREE_MAIL.test(own) && !((notOurs.get(dom) || 0) > Date.now())) {
+    if (own && who && who.own && !FREE_MAIL.test(own) && !((notOurs.get(dom) || 0) > Date.now())) {
       const r = await post(`${nm || "Bookings"} <${own}>`);
       if (r.ok) return "own";
       if (r.status === 429 || r.status >= 500) return false;       // Resend is busy: do not hide that behind the shared address
@@ -252,7 +253,8 @@ Deno.serve(async (req) => {
     // Hiding the Widget page from the menu (Settings, Plan) does not stop online booking: only the "Accept online bookings" switch does.
     const on = !!o.on;
 
-    const who = () => mailWho(row && row.data, name);
+    // "own" = this location may send from its own address (its domain is connected to it and verified)
+    const who = async () => { const w = mailWho(row && row.data, name); if (w.addr) w.own = await ownOk(db, site, domOf(w.addr)); return w; };
 
     // Guests who pressed "Alert me": when a table is free for their day and party, email them once. At most 5 emails a run.
     const runAlerts = async () => {
@@ -272,7 +274,7 @@ Deno.serve(async (req) => {
         S.alerts = list.filter((x) => x && !del.includes(x.id));
         const c = await db.rpc("pr_state_commit", { p_site: site, p_rev: rw.rev, p_data: S, p_ops: [{ k: "alerts", up, del }] });
         if (c.error) throw c.error;
-        if (c.data != null) { for (const mm of mails) { const e = alertMail(name, site, mm.al, mm.first); await mail(mm.al.email, e.subject, e.html, e.text, who()); } return; }
+        if (c.data != null) { for (const mm of mails) { const e = alertMail(name, site, mm.al, mm.first); await mail(mm.al.email, e.subject, e.html, e.text, await who()); } return; }
       }
     };
     // the app calls this every few minutes while a guest is waiting, so a table freed by staff is noticed too
@@ -336,7 +338,7 @@ Deno.serve(async (req) => {
         if (c.data != null) {
           await db.rpc("pr_pin_failed", { p_key: key });
           const em = eventMail(name, { ...ev, title: clean(ev.title, 80), price: clean(ev.price, 120) }, eb);
-          const sent = await mail(email, em.subject, em.html, em.text, who());
+          const sent = await mail(email, em.subject, em.html, em.text, await who());
           return send({ ok: true, ref: refOf(eb), title: clean(ev.title, 80), date: ev.date, start: ev.start || "", n, emailed: !!sent });
         }
       }
@@ -411,7 +413,7 @@ Deno.serve(async (req) => {
           try { await db.from("pr_pin_fails").delete().lt("t", new Date(Date.now() - 864e5).toISOString()); } catch (_e) { /* not important */ }
           const em = bookingMail(ask ? "request" : "new", name, site, p, o.msg || "", room);
           // the email, and a text or WhatsApp message if the venue has switched those on (Settings)
-          const [sent, texted] = await Promise.all([mail(email, em.subject, em.html, em.text, who()), guestMsg(ask ? "request" : "new", S, site, p).catch((x) => { console.error("msg", x); return false; })]);
+          const [sent, texted] = await Promise.all([mail(email, em.subject, em.html, em.text, await who()), guestMsg(ask ? "request" : "new", S, site, p).catch((x) => { console.error("msg", x); return false; })]);
           return send({ ok: true, ref: p.id.slice(0, 6).toUpperCase(), confirm: o.confirm, name, date, time, size, room, emailed: !!sent, texted: !!texted });
         }
         // someone else saved in between: read again and re-check the time
@@ -468,7 +470,7 @@ Deno.serve(async (req) => {
         if (c.error) throw c.error;
         if (c.data != null) {
           const e = bookingMail(act === "cancel" ? "cancelled" : "changed", name, site, p, act === "cancel" ? "" : o.msg || "", act === "cancel" ? "" : mk(p).room);
-          const [sent, texted] = await Promise.all([mail(em, e.subject, e.html, e.text, who()), guestMsg(act === "cancel" ? "cancelled" : "changed", S, site, p).catch((x) => { console.error("msg", x); return false; })]);
+          const [sent, texted] = await Promise.all([mail(em, e.subject, e.html, e.text, await who()), guestMsg(act === "cancel" ? "cancelled" : "changed", S, site, p).catch((x) => { console.error("msg", x); return false; })]);
           try { await runAlerts(); } catch (x) { console.error("alerts", x); }
           return send({ ...mk(p), emailed: !!sent, texted: !!texted });
         }
