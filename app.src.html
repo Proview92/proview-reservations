@@ -752,6 +752,8 @@ html body :is(#sq-all,.tbl.r,.tbl.r .ch,.dc-plant,input[type=radio]){border-radi
 
 /* Enlarged floorplan on phones and tablets held upright: the plan is turned a quarter so it fills the tall screen; table numbers turn with it, so you turn the tablet to read it */
 @media(max-width:700px) and (orientation:portrait){.sheet.fpz.fpzo{height:calc(100dvh - 16px);max-height:none}.sheet.fpz.fpzo .plan{flex:1 1 auto}}
+/* sidebar: same logo size and spacing as Proview Team */
+@media(min-width:761px){body:not(.navb) .side{padding:14px 10px;gap:2px}body:not(.navb) .brand{padding:6px 10px 12px}body:not(.navb) .app{grid-template-columns:160px minmax(0,1fr)}body:not(.navb) .brand{display:flex;flex-direction:row;align-items:center;gap:10px}body:not(.navb) .brand .pvlogo{width:30px;height:30px;margin:0;float:none}body:not(.navb) .brand .bname{line-height:1.2}body:not(.navb) #nav button{padding:7px 12px;min-height:40px}body:not(.navb) .ngr{padding:12px 12px 4px!important}}
 </style>
 </head>
 <body>
