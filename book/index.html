@@ -208,7 +208,7 @@ function privHtml(){const P=V.priv||{},n=esc(V.name),k=+P.keep||0,em=P.email?` a
   ${P.url?`<p><a href="${esc(P.url)}" target="_blank" rel="noopener">${n} privacy policy</a></p>`:""}</div></details>`}
 const findLink=()=>U.am?"":`<button class="link" data-a="find" style="margin-top:6px">Already booked? Change or cancel it</button>`;
 function renderAm(){
-  if(U.step==="find"){page(`${head("")}<div><h2>Change or cancel your booking</h2><p class="muted small">Enter the reference from your confirmation email and the email address you booked with.</p></div>${U.err?`<div class="notice bad">${esc(U.err)}</div>`:""}
+  if(U.step==="find"){page(`${head("")}<div><h2>Change or cancel your booking</h2><p class="muted small">Enter your reference and booking email.</p></div>${U.err?`<div class="notice bad">${esc(U.err)}</div>`:""}
     <form id="af" novalidate style="display:flex;flex-direction:column;gap:14px"><label class="af">Booking reference<input id="a-ref" maxlength="12" autocapitalize="characters" autocomplete="off" spellcheck="false" value="${esc(U.af.ref)}" required></label>
     <label class="af">Email<input id="a-email" type="email" inputmode="email" autocomplete="email" maxlength="120" value="${esc(U.af.email)}" required></label>
     <button class="go" type="submit" ${U.busy?"disabled":""}>${U.busy?"Looking\u2026":"Find my booking"}</button></form>
