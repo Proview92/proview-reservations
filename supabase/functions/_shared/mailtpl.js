@@ -46,7 +46,7 @@ function mailHtml(c, d) {
     + (c.policy && d.kind !== "cancelled" ? '<div style="' + box + '"><p style="margin:0 0 8px;font-size:14px;font-weight:bold;color:#1b1b1b">Cancellation policy</p><p style="margin:0;font-size:14px;line-height:1.55;color:#555">' + mailNl(c.policy) + '</p></div>' : "")
     + (d.ref ? '<div style="background:#dcdad6;border-radius:10px;padding:10px;margin:0 0 12px;text-align:center;font-size:15px;color:#1b1b1b">Your reference is <b style="letter-spacing:.08em">' + mailEsc(d.ref) + '</b></div>' : "")
     + (c.footer ? '<p style="margin:14px 8px 0;text-align:center;font-size:13px;line-height:1.5;color:#666">' + mailNl(c.footer) + '</p>' : "")
-    + '<p style="margin:14px 0 0;text-align:center;font-size:11px;color:#999">Sent with Proview Reservations</p>'
+    + '<p style="margin:14px 0 0;text-align:center;font-size:12px;color:#777"><a href="https://reservations.proviewcrm.co.uk" style="color:#777;text-decoration:none"><img src="https://reservations.proviewcrm.co.uk/proview-mark.png" width="18" height="18" alt="" style="vertical-align:middle;border:0;border-radius:4px"> <b style="vertical-align:middle">Sent with Proview Reservations</b></a></p>'
     + '</div></div>';
   return out;
 }
