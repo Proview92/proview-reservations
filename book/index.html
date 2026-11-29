@@ -18,7 +18,10 @@
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
 body{background:var(--bg);color:var(--ink);font:15px/1.45 "Inter","Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;padding:32px 14px}
-body.embed{background:transparent;padding:0}
+body.embed{background:transparent;padding:0;display:flow-root}
+/* inside a website iframe: no full-height minimum (the frame takes the page's own height), and once the website's
+   script has sized the frame to fit, nothing scrolls inside it, so a swipe moves the website, not the booking form */
+html.emb,html.emb body{min-height:0}html.fit,html.fit body{overflow:hidden}
 .card{background:var(--card);border:1px solid var(--line);border-radius:calc(var(--rad) * 2);padding:30px 28px;width:min(520px,100%);margin:0 auto;display:flex;flex-direction:column;gap:16px;box-shadow:0 1px 2px rgba(20,20,30,.04),0 18px 50px -18px rgba(20,20,30,.18)}
 body.embed .card{box-shadow:none;width:100%;max-width:560px}
 h1{font-size:26px;line-height:1.2;margin:0;letter-spacing:-.02em;font-weight:700}
@@ -147,7 +150,7 @@ html.hasbg body{background-size:cover;background-position:center;background-atta
    It only ever talks to the res-book function: venue name, online rules and free times in; one booking out. */
 const $=s=>document.querySelector(s),esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const Q=new URLSearchParams(location.search),SITE=(Q.get("v")||"").toLowerCase(),EMBED=Q.get("embed")==="1";
-if(EMBED){document.body.classList.add("embed");$("#foot").style.margin="10px auto"}
+if(EMBED){document.body.classList.add("embed");document.documentElement.classList.add("emb");$("#foot").style.margin="10px auto"}
 const pad=n=>String(n).padStart(2,"0"),addD=(d,n)=>{const x=new Date(d+"T12:00:00Z");x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
 const DN=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],MN=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const dParts=d=>{const x=new Date(d+"T12:00:00Z");return{dn:DN[x.getUTCDay()],day:x.getUTCDate(),mn:MN[x.getUTCMonth()]}};
@@ -178,7 +181,13 @@ function applyLook(L){L=L||{};const r=document.documentElement,st=r.style;r.clas
   /* inside a website the logo sits in the form's own heading, so only the photo goes above it */
   if(B){B.hidden=EMBED?!hd:!(lg||hd);B.innerHTML=`${lg&&!EMBED?`<img class="b-logo" src="${lg}" alt="${esc(V&&V.name||"")}">`:""}${hd?`<img class="b-hd" src="${hd}" alt="">`:""}`;const im=B.querySelector(".b-hd");if(im)im.addEventListener("load",tell)}}
 let LOGO="";
-function tell(){try{if(EMBED&&parent!==window)parent.postMessage({proviewBookingHeight:Math.ceil(document.body.getBoundingClientRect().height)+2},"*")}catch(e){}}
+// Website iframe: tell the website how tall the form is. The body is a flow-root, so its height includes every margin.
+// When the frame has been sized to fit (the website runs the snippet from Widget, Your booking link), inner scrolling is
+// switched off; a website without the snippet keeps a scrollable frame, so nothing is ever cut off.
+let toldH=0;
+function fitChk(){if(EMBED)document.documentElement.classList.toggle("fit",toldH>0&&Math.abs(innerHeight-toldH)<=3)}
+function tell(){try{if(EMBED&&parent!==window){const h=Math.ceil(document.body.getBoundingClientRect().height);if(h===toldH)return fitChk();toldH=h;fitChk();parent.postMessage({proviewBookingHeight:h},"*")}}catch(e){}}
+addEventListener("resize",fitChk);
 const EG=()=>document.documentElement.classList.contains("eg"),SH=()=>document.documentElement.classList.contains("sh");
 function page(h){$("#root").innerHTML=EG()?h+"</div>":h;tell()}
 /* Mobile number with a country picker: flag and dialling code first, the United Kingdom to start with */
