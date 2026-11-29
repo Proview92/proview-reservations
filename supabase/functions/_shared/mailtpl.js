@@ -21,7 +21,7 @@ function mailCalLinks(c, d) {
 function mailHtml(c, d) {
   c = c || {};
   var F = "font-family:Arial,Helvetica,sans-serif;", box = "background:#ffffff;border-radius:10px;padding:18px 20px;margin:0 0 12px;text-align:center;";
-  var logo = c.logo ? '<p style="margin:0 0 6px;text-align:center"><img src="' + mailEsc(c.logo) + '" alt="' + mailEsc(d.venue) + '" style="max-width:220px;max-height:90px;height:auto;border:0"></p>' : "";
+  var logo = c.logo ? '<div style="max-width:220px;margin:0 auto 6px;text-align:center"><img src="' + mailEsc(c.logo) + '" alt="' + mailEsc(d.venue) + '" style="max-width:100%;max-height:90px;width:auto;height:auto;border:0"></div>' : "";
   var main = logo + '<p style="margin:0 0 6px;text-align:center;font-size:20px;font-weight:bold;color:#1b1b1b">' + mailEsc(d.venue) + '</p>'
     + '<h2 style="margin:6px 0 12px;text-align:center;font-size:18px;font-weight:normal;color:#444">' + mailEsc(d.head) + '</h2>'
     + (d.guest ? '<p style="margin:0 0 10px;text-align:center;font-size:16px;color:#444">' + mailEsc(d.guest) + '</p>' : "")

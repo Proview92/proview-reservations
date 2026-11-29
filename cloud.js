@@ -1,3 +1,4 @@
+const clHttps=v=>{v=String(v||"").trim();if(!v||/\s/.test(v))return v;v=v.replace(/^http:\/\//i,"");return/^https:\/\//i.test(v)?v:"https://"+v};
 
 /* ===================== Cloud mode (Supabase), set up the same way as Proview Bookings / Proview Team =====================
    cloud.json next to index.html holds { url, key } of the Supabase project. When it is there:
@@ -224,19 +225,19 @@ const clMailSample=()=>{const d=new Date(Date.now()+3*864e5),ds=d.getFullYear()+
 function clMailLook(dis){const M=clMail(),L=clLook(),fld=(k,t,ph,ml,sub,ty)=>`<label class="of" style="display:block;margin-top:10px"><span class="ot">${t}</span><input type="${ty||"text"}" data-clm="${k}" maxlength="${ml}" placeholder="${ph}" value="${esc(M[k])}" ${dis}>${sub?`<small class="mut" style="display:block">${sub}</small>`:""}</label>`,
  area=(k,t,ph,ml,rows)=>`<label class="of" style="display:block;margin-top:10px"><span class="ot">${t}</span><textarea rows="${rows}" data-clm="${k}" maxlength="${ml}" placeholder="${ph}" ${dis}>${esc(M[k])}</textarea></label>`,
  chk=(k,t,sub)=>`<label class="chk" style="display:flex;gap:10px;align-items:flex-start;margin:10px 0 0"><input type="checkbox" data-clm="${k}" style="width:auto;margin-top:3px" ${M[k]!==false?"checked":""} ${dis}><span><b>${t}</b><small class="mut" style="display:block">${sub}</small></span></label>`;
- return`<div style="margin-top:16px;border-top:1px solid var(--line);padding-top:12px"><h3 style="margin:0 0 4px">What guests see in the email</h3><p class="mut small" style="margin:0 0 6px">Every email to a guest uses this design. Fill in what you want to show. Anything left empty is simply not shown.</p>
+ return`<div style="margin-top:16px;border-top:1px solid var(--line);padding-top:12px"><h3 style="margin:0 0 4px">What guests see in the email</h3><p class="mut small" style="margin:0 0 6px">Empty boxes are not shown.</p>
  <span class="ot">Logo</span><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:4px"><div style="width:150px;height:76px;border:1px dashed var(--line);border-radius:8px;display:grid;place-items:center;overflow:hidden;background:#fff">${L.logo?`<img src="${esc(L.logo)}" alt="Your logo" style="max-width:100%;max-height:100%">`:`<span class="mut small">No logo yet</span>`}</div><button class="btn" data-act="clPicUp" data-k="logo" ${dis}>${L.logo?"Change logo":"Upload logo"}</button>${L.logo?`<button class="btn" data-act="clPicRm" data-k="logo" ${dis}>Remove</button>`:""}</div>
- <small class="mut" style="display:block;margin-top:4px">This is the same logo as on your booking page. A PNG with a see-through background looks best.</small>
- ${L.logo?chk("logo","Show the logo at the top of emails","Your venue name is shown under it."):""}
+ <small class="mut" style="display:block;margin-top:4px">Same logo as your booking page.</small>
+ ${L.logo?chk("logo","Show the logo at the top of emails","Venue name shows under it."):""}
  ${area("note","A note from us","For example: Thank you for booking. Dress code is smart casual. We hold your table for 15 minutes.",900,4)}
  ${area("policy","Cancellation policy","For example: Please cancel at least 24 hours before. A late cancellation or no-show may be charged.",600,3)}
  ${fld("phone","Phone number","for example 020 7000 0000",40,"","tel")}
  ${fld("web","Website","https://www.yourvenue.co.uk",200,"Must start with https://","url")}
- <label class="of" style="display:block;margin-top:10px"><span class="ot">Address</span><input type="text" data-clm="laddr" maxlength="160" placeholder="street, town and postcode" value="${esc(L.addr)}" ${dis}><small class="mut" style="display:block">The same address as on your booking page.</small></label>
- ${chk("map","Map link","Guests can open your address in Google Maps. Needs an address.")}
- ${chk("cal","Add to calendar links","Google and Outlook links for the booking.")}
+ <label class="of" style="display:block;margin-top:10px"><span class="ot">Address</span><input type="text" data-clm="laddr" maxlength="160" placeholder="street, town and postcode" value="${esc(L.addr)}" ${dis}><small class="mut" style="display:block">Same as your booking page.</small></label>
+ ${chk("map","Map link","Needs an address.")}
+ ${chk("cal","Add to calendar links","Google and Outlook.")}
  ${area("footer","Footer","For example: Brags and Brams, 44-45 Newington Green, London N16 9QH. Follow us @bragsandbrams",400,2)}
- <details open style="margin-top:14px"><summary style="cursor:pointer;font-weight:700">Preview of a booking confirmation</summary><iframe title="Email preview" sandbox="" style="width:100%;height:640px;border:1px solid var(--line);border-radius:10px;background:#fff;margin-top:8px" srcdoc="${esc(mailHtml(clMailCfg(),clMailSample()))}"></iframe><small class="mut" style="display:block">A made-up booking, to show the design. Your changes appear here when you leave a box.</small></details></div>`}
+ <div class="bar" style="margin:14px 0 0"><button class="btn" data-act="clMailPrev">Preview email</button></div></div>`}
 /* Send from your own address: the venue connects its own domain (server: _shared/maildom.ts, POST api/maildom).
    CL.mailD = { to:<address it was asked for>, state, domain, records, ready, message }. A domain belongs to one location. */
 const CL_FREE=/@(gmail|googlemail|hotmail|outlook|live|msn|yahoo|ymail|rocketmail|icloud|me|mac|aol|proton|protonmail|pm|gmx|mail|zoho|btinternet|btopenworld|sky|talktalk|virginmedia|ntlworld|blueyonder|tiscali|o2|orange)\.[a-z.]+$/i;
@@ -247,7 +248,7 @@ async function clDomAsk(act){const a=clMail().addr;if(!a||CL.domBusy)return;CL.d
 function clDomHtml(addr,dis){if(!addr||CL_FREE.test(addr)||!can("settings"))return"";const D=CL.mailD&&CL.mailD.to===addr?CL.mailD:null,dom=addr.split("@")[1]||"",H=t=>`<div style="margin:14px 0 0;padding:12px 0 0;border-top:1px solid var(--line)"><b style="display:block;font-size:14px">Send from your own address</b>${t}</div>`,P=(t,c)=>`<p class="${c||"mut small"}" style="margin:6px 0 0">${t}</p>`;
  if(!D){if(!CL.domBusy)setTimeout(()=>clDomAsk("info"),0);return H(P("Checking…"))}
  const busy=CL.domBusy?"disabled":"",msg=D.message?P(esc(D.message),"small"):"";
- if(D.state==="verified")return H(`<p style="margin:6px 0 0;color:var(--ok);font-weight:600">Connected. Guest emails are sent from ${esc(addr)}.</p>`+P(esc(D.domain)+" is connected to this location only. No other location can send from it."));
+ if(D.state==="verified")return H(`<p style="margin:6px 0 0;color:var(--ok);font-weight:600">Connected. Guest emails are sent from ${esc(addr)}.</p>`);
  if(D.state==="taken")return H(P(esc(D.domain)+" is already connected to another location, so emails from here use the Proview address with replies coming to you. Call Proview on "+CL_PHONE+" if that is not right."));
  if(D.state==="has"||D.state==="err")return H(msg||P("Could not check this. Try again in a minute."));
  if(D.state==="pending"||D.state==="failed"){const R=D.records||[],F=(id,v)=>`<span style="display:flex;gap:6px;align-items:center;min-width:0"><input id="${id}" readonly value="${esc(v)}" style="flex:1;min-width:0;font:12px ui-monospace,Menlo,monospace;padding:6px 8px;min-height:34px"><button class="btn sm" type="button" data-act="clBkCopy" data-f="${id}">Copy</button></span>`;
@@ -261,14 +262,14 @@ function clMailCard(host,dis,at){if(document.getElementById("cl-mail"))return;co
  const d=document.createElement("div");d.id="cl-mail";d.className="card pad";
  const st=!M.addr?`<p style="margin:8px 0 0;color:var(--warn);font-weight:600">No address yet. Guest emails are sent from the Proview address and replies do not come to you.</p>`
   :T&&T.to===M.addr?(T.via==="own"?`<p style="margin:8px 0 0;color:var(--ok);font-weight:600">Guest emails are sent from ${esc(M.addr)} and replies come to you.</p>`
-   :T.via==="shared"?`<p style="margin:8px 0 0;font-weight:600">Guest emails show your venue name, are sent from ${esc(T.shared)}, and replies come to ${esc(M.addr)}.</p><p class="mut small" style="margin:6px 0 0">${T.free?"Gmail, Outlook and similar addresses cannot be used as the sending address by another service, so this is as close as it gets. Use an address on your own website domain to send from it.":"To send from "+esc(M.addr)+" itself, use Send from your own address below."}</p>`
-   :`<p style="margin:8px 0 0;color:var(--warn);font-weight:600">${esc(T.message||"The test email could not be sent.")}</p>`):`<p class="mut small" style="margin:8px 0 0">Replies from guests come to this address. Press Send a test email to check it and see which address guests will see.</p>`;
- d.innerHTML=`<h2>${TT}</h2><p class="mut" style="margin-top:0">Booking confirmations, changes, cancellations, event bookings and table alerts are emailed to guests as ${esc(S.venue.name||"your venue")}. Enter your own email address so they come from you and replies come back to you.</p>
+   :T.via==="shared"?`<p style="margin:8px 0 0;font-weight:600">Guest emails show your venue name, are sent from ${esc(T.shared)}, and replies come to ${esc(M.addr)}.</p><p class="mut small" style="margin:6px 0 0">${T.free?"Gmail and Outlook cannot be used to send from.":"To send from "+esc(M.addr)+" itself, use Send from your own address below."}</p>`
+   :`<p style="margin:8px 0 0;color:var(--warn);font-weight:600">${esc(T.message||"The test email could not be sent.")}</p>`):`<p class="mut small" style="margin:8px 0 0">Press the button to check it.</p>`;
+ d.innerHTML=`<h2>${TT}</h2><p class="mut" style="margin-top:0">Replies from guests come to this address.</p>
  <label class="of" style="display:block"><span class="ot">Your email address</span><input type="email" data-clm="addr" maxlength="120" placeholder="for example bookings@yourvenue.co.uk" value="${esc(M.addr)}" ${dis}></label>${st}
  ${M.addr?`<div class="bar" style="margin:10px 0 0"><button class="btn" data-act="clMailTest" ${dis} ${CL.mailBusy?"disabled":""}>${CL.mailBusy?"Sending\u2026":"Send a test email"}</button></div>`:""}
  ${clDomHtml(M.addr,dis)}
  ${clMailLook(dis)}
- <p class="mut small" style="margin:10px 0 0">Emails you write yourself from a booking or the marketing list open in your own email app and already come from you.</p>`;
+ <p class="mut small" style="margin:10px 0 0">Emails you write yourself already come from you.</p>`;
  if(at&&at.parentNode)at.parentNode.insertBefore(d,at);else{const cols=host.querySelectorAll(":scope>.scol");(cols.length?[...cols].sort((x,y)=>x.offsetHeight-y.offsetHeight)[0]:host).appendChild(d)}
  {const h=d.firstElementChild;d.classList.add("sc");h.classList.add("sh");h.dataset.act="setc";h.dataset.t=TT;h.setAttribute("role","button");h.setAttribute("tabindex","0");const cl=!SETO[TT];d.classList.toggle("cl",cl);h.setAttribute("aria-expanded",cl?"false":"true")}}
 /* ---------- Settings: Texts and WhatsApp to guests ----------
@@ -305,14 +306,14 @@ document.addEventListener("change",e=>{const t=e.target;if(!t||!t.dataset||!t.da
  if(k==="addr"){const v=String(t.value||"").trim().toLowerCase();if(v&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)){toast("That email address does not look right");t.value=clMail().addr;return}
   if(v){M.addr=v;msg="Saved. Replies from guests will come to "+v}else{delete M.addr;msg="Email address removed"}CL.mailT=null;CL.mailD=null}
  else if(k==="logo"||k==="map"||k==="cal"){M[k]=!!t.checked;if(M[k])delete M[k]}
- else{let v=String(t.value||"").replace(/\r/g,"").trim();const ml=+t.getAttribute("maxlength")||900;v=v.slice(0,ml);if(k==="web"&&v&&!/^https:\/\/\S+\.\S+/i.test(v)){toast("The website must start with https://");t.value=clMail().web;return}
+ else{let v=String(t.value||"").replace(/\r/g,"").trim();const ml=+t.getAttribute("maxlength")||900;v=v.slice(0,ml);if(k==="web"){v=clHttps(v);t.value=v}if(k==="web"&&v&&!/^https:\/\/\S+\.\S+/i.test(v)){toast("The website must start with https://");t.value=clMail().web;return}
   if(k==="phone"||k==="web")v=v.replace(/\s+/g," ");if(v)M[k]=v;else delete M[k]}
  if(Object.keys(M).length)S.venue.mail=M;else delete S.venue.mail;save();clMailRedraw();toast(msg)});
 document.addEventListener("change",e=>{const t=e.target;if(t&&U.evDraft&&U.evDraft.isNew&&(t.id==="ev-rep"||t.id==="ev-date")){clEvRead();clEvForm();return}if(!t||!t.dataset||!t.dataset.clp)return;if(!can("settings")){toast("Staff cannot change this. Ask a manager to sign in.");render();return}const k=t.dataset.clp;
  if(k==="keep"){const v=+t.value||0,n=clKeepList(v).length;const set=()=>{S.venue.keep=v;if(!v)delete S.venue.keep;save();if(v)clKeepRun();render();toast(v?"Guest details are kept for "+v+" months":"Guest details are kept until you delete them")};
   if(v&&n){ask("Remove the details of "+n+" guest"+(n===1?"":"s")+" whose last booking was more than "+v+" months ago? Names, phone numbers, emails and notes are removed for good. Their bookings stay in your reports.","Remove details",set);t.value=String(+S.venue.keep||0)}else set();return}
  const pv=clPriv(),o=OB();o.priv=pv;let v=String(t.value||"").trim();
- if(k==="url"&&v&&!/^https:\/\/\S+\.\S+/i.test(v)){toast("The link must start with https://");t.value=o.priv.url;return}
+ if(k==="url"){v=clHttps(v);t.value=v}if(k==="url"&&v&&!/^https:\/\/\S+\.\S+/i.test(v)){toast("The link must start with https://");t.value=o.priv.url;return}
  if(k==="email"&&v&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)){toast("That email address does not look right");t.value=o.priv.email;return}
  o.priv[k]=v;save();toast("Saved")});
 
@@ -381,7 +382,7 @@ async function clPicRm(k){if(!can("settings")){toast("Manager only");return}cons
 function clLookSet(k,v,keep){if(!can("settings")){toast("Manager only");return}const o=OB();o.look=Object.assign({},CL_LOOK,o.look||{});o.look[k]=v;if(k==="layout"&&v==="wide")o.look.size="l";if(k==="size"&&v!=="l"&&o.look.layout==="wide")o.look.layout="";
  const pv=document.getElementById("cl-bk-pv");if(pv)pv.innerHTML=clLookPrev();if(keep)return;save();clBookRe();if((k==="logo"||k==="addr")&&typeof clMailRedraw==="function")clMailRedraw()}
 document.addEventListener("input",e=>{const t=e.target;if(t&&t.dataset&&t.dataset.bkl&&t.type==="color")clLookSet(t.dataset.bkl,t.value,true)});
-document.addEventListener("change",e=>{const t=e.target;if(t&&t.dataset&&t.dataset.bkl)clLookSet(t.dataset.bkl,t.value)});
+document.addEventListener("change",e=>{const t=e.target;if(t&&t.dataset&&t.dataset.bkl){if(t.dataset.bkl==="menu"){t.value=clHttps(t.value)}clLookSet(t.dataset.bkl,t.value)}});
 function clBookCard(){if(!CL.site||U.view!=="online")return;const main=$("#main");if(!main||document.getElementById("cl-book"))return;const host=main.querySelector(".sgc")||main;
  const url=clBookUrl(),on=!!OB().on,lab=OB().label||"Book a table";
  const L=clLook(),bc=L.accent||"#3f5fd0",bi=L.accent&&clLum(L.accent)>0.62?"#17171c":"#fff",br=L.corners==="square"?3:L.corners==="pill"?22:10;
@@ -412,7 +413,7 @@ function clBookCard(){if(!CL.site||U.view!=="online")return;const main=$("#main"
  ${[["logo","Logo","Replaces your name at the top. A PNG with a see-through background looks best."],["header","Header photo","A wide photo of your venue across the top."],["bgimg","Background photo","Fills the page behind the booking form."]].map(x=>`<div class="clpr"><div class="clpt ${x[0]}"${L[x[0]]?` style="background-image:url('${esc(L[x[0]])}')"`:""}>${L[x[0]]?"":"None"}</div><div class="clpi"><b>${x[1]}</b><small class="mut">${x[2]}</small></div><div class="clpb"><button class="btn sm pri" data-act="clPicUp" data-k="${x[0]}">${L[x[0]]?"Change":"Upload"}</button>${L[x[0]]?`<button class="btn sm" data-act="clPicRm" data-k="${x[0]}">Remove</button>`:""}</div></div>`).join("")}</div>
  <div class="clpx fold${FO.abt?" open":""}"><span class="ot fh" data-act="fold" data-k="abt" role="button" tabindex="0">About your venue</span><p class="mut small" style="margin:2px 0 8px">Shown with the Showcase template. Leave a box empty to leave it out.</p>
  <label class="of"><span class="ot">Menu link</span><input data-bkl="menu" maxlength="300" inputmode="url" value="${esc(L.menu||"")}" placeholder="https://yourwebsite.com/menu"></label>
- <label class="of"><span class="ot">Email for large groups</span><input type="email" data-bkl="email" maxlength="120" inputmode="email" value="${esc(L.email||"")}" placeholder="bookings@yourcafe.com"><small class="mut">Shows an "Email us" button when guests pick more than your online limit</small></label>
+ <label class="of"><span class="ot">Email for large groups</span><input type="email" data-bkl="email" maxlength="120" inputmode="email" value="${esc(L.email||"")}" placeholder="bookings@yourcafe.com"><small class="mut">Shows an "Email us" button for big groups</small></label>
  <label class="of"><span class="ot">Address</span><input data-bkl="addr" maxlength="160" value="${esc(L.addr||"")}" placeholder="For example 12 High Street, London N16 9PX"></label>
  <label class="of"><span class="ot">About text</span><textarea data-bkl="about" rows="3" maxlength="700" placeholder="A few lines about your venue">${esc(L.about||"")}</textarea></label>
  <label class="of"><span class="ot">Policies guests must accept (optional)</span><textarea data-bkl="policy" rows="6" maxlength="1500" placeholder="Write one policy per line, for example:
@@ -442,6 +443,7 @@ Object.assign(A,{
   catch(e){CL.msgT={to,message:(e.body&&e.body.message)||"The test could not be sent. Check the internet and try again."}}
   CL.msgBusy=false;clMsgRedraw()},
  clDom:b=>{if(!can("settings")){toast("Staff cannot change this. Ask a manager to sign in.");return}clDomAsk(b.dataset.v)},
+ clMailPrev:()=>{if(document.getElementById("cl-prev"))return;const o=document.createElement("div");o.id="cl-prev";o.style.cssText="position:fixed;inset:0;z-index:400;background:#fff;display:flex;flex-direction:column";o.innerHTML=`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)"><b style="font-size:17px">Email preview</b><button class="btn" id="cl-prev-x">Close</button></div><iframe title="Email preview" sandbox="" style="flex:1;width:100%;border:0;background:#fff" srcdoc="${esc(mailHtml(clMailCfg(),clMailSample()))}"></iframe>`;document.body.appendChild(o);const x=()=>{o.remove();document.removeEventListener("keydown",k)},k=e=>{if(e.key==="Escape")x()};document.addEventListener("keydown",k);o.querySelector("#cl-prev-x").onclick=x;o.querySelector("#cl-prev-x").focus()},
  clMailTest:async()=>{if(!can("settings")){toast("Staff cannot change this. Ask a manager to sign in.");return}const a=clMail().addr;if(!a||CL.mailBusy)return;CL.mailBusy=true;clMailRedraw();
   try{const r=await rsFetch("api/mailtest",{method:"POST",body:JSON.stringify({addr:a})});CL.mailT=Object.assign({to:a},r);toast(r.ok?"Test email sent to "+a:(r.message||"The test email could not be sent"))}
   catch(e){CL.mailT={to:a,via:"",message:(e.body&&e.body.message)||"The test email could not be sent. Check the internet and try again."};toast(CL.mailT.message)}
